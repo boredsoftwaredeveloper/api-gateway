@@ -141,7 +141,7 @@ resilience4j:
         failure-rate-threshold: 50
         wait-duration-in-open-state: 30s
         permitted-number-of-calls-in-half-open-state: 3
-        slow-call-duration-threshold: 5s
+        slow-call-duration-threshold: 25s
         slow-call-rate-threshold: 80
     instances:
       profileCircuitBreaker:
@@ -151,7 +151,7 @@ resilience4j:
   timelimiter:
     configs:
       default:
-        timeout-duration: 5s
+        timeout-duration: 30s
 
 # ── Logging ────────────────────────────────────────────────────────
 # LOG_FORMAT env var flips structured JSON on in Cloud Run (set LOG_FORMAT=ecs).
