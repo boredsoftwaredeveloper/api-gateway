@@ -17,7 +17,7 @@ env:
   GCP_REGION: us-central1
   AR_REPO: backend
   SERVICE_NAME: api-gateway
-  RUNTIME_SA: cloud-run-runtime@boredsoftwaredev.iam.gserviceaccount.com
+  RUNTIME_SA: run-gateway@boredsoftwaredev.iam.gserviceaccount.com
 
 jobs:
   build:
