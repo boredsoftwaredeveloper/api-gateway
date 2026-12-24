@@ -15,6 +15,8 @@ import org.springframework.web.reactive.function.BodyInserters;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 
 /**
@@ -53,13 +55,18 @@ public class RefreshTokenRevokingLogoutHandler implements ServerLogoutHandler {
                 .then();
     }
 
+    /** RFC 6749 §2.3.1: the id and secret are form-encoded before they go into the Basic header (Spring's own client does the same). */
+    private static String formEncode(String value) {
+        return URLEncoder.encode(value, StandardCharsets.UTF_8);
+    }
+
     private Mono<Void> revoke(String refreshToken) {
         MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
         form.add("token", refreshToken);
         form.add("token_type_hint", "refresh_token");
         return webClient.post()
                 .uri(properties.issuer() + "/oauth2/revoke")
-                .headers(headers -> headers.setBasicAuth(properties.clientId(), properties.clientSecret()))
+                .headers(headers -> headers.setBasicAuth(formEncode(properties.clientId()), formEncode(properties.clientSecret())))
                 .contentType(MediaType.APPLICATION_FORM_URLENCODED)
                 .header(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE)
                 .body(BodyInserters.fromFormData(form))

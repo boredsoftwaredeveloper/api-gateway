@@ -32,7 +32,7 @@ spring:
       password: ${REDIS_PASSWORD:}
       ssl:
         enabled: ${REDIS_SSL_ENABLED:false}
-      timeout: 2000ms
+      timeout: 5000ms
       lettuce:
         pool:
           max-active: 4
@@ -46,19 +46,32 @@ spring:
           # ── Global defaults ──────────────────────────────────────────
           default-filters:
             - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials, RETAIN_FIRST
-            # Replaces the browser's session cookie with the session's access token on the way to the services.
-            - TokenRelay=bored
 
           # CORS comes from common-lib (bored.cors.*), shared by local controllers and proxied routes.
 
           # ── Route definitions (static — no Eureka needed) ───────────
           routes:
+            # Reads are public: no session is loaded and no token is relayed, so they never depend on the session store.
+            # Writes carry the signed-in user's access token (TokenRelay), which needs the session.
             # Profile Service routes
             - id: profile-service
               uri: ${PROFILE_SERVICE_URL:http://localhost:8081}
               predicates:
                 - Path=/api/v1/profiles/**,/api/v1/experiences/**,/api/v1/achievements/**,/api/v1/aspirations/**
+                - Method=GET,HEAD,OPTIONS
               filters:
+                - name: CircuitBreaker
+                  args:
+                    name: profileCircuitBreaker
+                    fallbackUri: forward:/fallback/profile
+
+            - id: profile-service-write
+              uri: ${PROFILE_SERVICE_URL:http://localhost:8081}
+              predicates:
+                - Path=/api/v1/profiles/**,/api/v1/experiences/**,/api/v1/achievements/**,/api/v1/aspirations/**
+                - Method=POST,PUT,PATCH,DELETE
+              filters:
+                - TokenRelay=bored
                 - name: CircuitBreaker
                   args:
                     name: profileCircuitBreaker
@@ -69,7 +82,20 @@ spring:
               uri: ${REGRET_STREAM_URL:http://localhost:8082}
               predicates:
                 - Path=/api/v1/feed/**
+                - Method=GET,HEAD,OPTIONS
               filters:
+                - name: CircuitBreaker
+                  args:
+                    name: regretCircuitBreaker
+                    fallbackUri: forward:/fallback/regret
+
+            - id: regret-stream-service-write
+              uri: ${REGRET_STREAM_URL:http://localhost:8082}
+              predicates:
+                - Path=/api/v1/feed/**
+                - Method=POST,PUT,PATCH,DELETE
+              filters:
+                - TokenRelay=bored
                 - name: CircuitBreaker
                   args:
                     name: regretCircuitBreaker
