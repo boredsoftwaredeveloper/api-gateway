@@ -34,21 +34,23 @@ public class GatewayExceptionHandler implements ErrorWebExceptionHandler {
 
     @Override
     public Mono<Void> handle(ServerWebExchange exchange, Throwable ex) {
-        log.error("Gateway error on {} {}: {}",
+        log.error("Gateway error on {} {} (request {}): {}",
                 exchange.getRequest().getMethod(),
                 exchange.getRequest().getURI().getPath(),
+                exchange.getRequest().getId(),
                 ex.getMessage(), ex);
 
         HttpStatus status = resolveStatus(ex);
         String message = resolveMessage(ex);
         String path = exchange.getRequest().getURI().getPath();
         String body = String.format(
-                "{\"status\":%d,\"error\":\"%s\",\"message\":\"%s\",\"timestamp\":\"%s\",\"path\":\"%s\"}",
+                "{\"status\":%d,\"error\":\"%s\",\"message\":\"%s\",\"timestamp\":\"%s\",\"path\":\"%s\",\"requestId\":\"%s\"}",
                 status.value(),
                 status.getReasonPhrase(),
                 escapeJson(message),
                 Instant.now().toString(),
-                escapeJson(path)
+                escapeJson(path),
+                escapeJson(exchange.getRequest().getId())
         );
 
         exchange.getResponse().setStatusCode(status);
@@ -76,10 +78,11 @@ public class GatewayExceptionHandler implements ErrorWebExceptionHandler {
                     .reduce((a, b) -> a + "; " + b)
                     .orElse("Validation failed");
         }
-        if (ex instanceof ResponseStatusException rse) {
-            return rse.getReason() != null ? rse.getReason() : rse.getMessage();
+        if (ex instanceof ResponseStatusException rse && rse.getReason() != null) {
+            return rse.getReason();
         }
-        return ex.getMessage();
+        // Never echo internal exception text to the caller; the request id in the log lets the owner find the cause.
+        return "Request failed";
     }
 
     private String escapeJson(String value) {

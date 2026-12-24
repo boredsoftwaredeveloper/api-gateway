@@ -93,7 +93,7 @@ public class CloudRunAuthFilter implements GlobalFilter, Ordered {
             return chain.filter(exchange);
         }
 
-        // Stash the caller's original Authorization (likely a Supabase JWT)
+        // Stash the caller's original Authorization (the session's access token relayed by TokenRelay)
         // under X-Forwarded-Authorization BEFORE we overwrite Authorization
         // with the Google ID token. Downstream services read user identity
         // from the forwarded header; Authorization is consumed by Cloud Run.

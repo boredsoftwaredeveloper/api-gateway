@@ -1,6 +1,16 @@
 server:
   port: ${PORT:8080}
   shutdown: graceful
+  reactive:
+    session:
+      # The browser's only credential. __Host- needs Secure, Path=/ and no Domain; Cloud Run terminates TLS, so
+      # the browser sees https even though the app sees http.
+      cookie:
+        name: __Host-SESSION
+        secure: true
+        http-only: true
+        same-site: lax
+        path: /
 
 spring:
   application:
@@ -10,10 +20,9 @@ spring:
     timeout-per-shutdown-phase: 30s
 
   # ── Redis (optional) ─────────────────────────────────────────────
-  # When REDIS_HOST is set, AuthRateLimitFilter uses a distributed
-  # sliding-window limiter. When unset, Spring Boot's Redis auto-config
-  # is excluded and the filter falls back to its in-memory window so
-  # local dev works without running a Redis instance.
+  # When REDIS_HOST is set (SPRING_AUTOCONFIGURE_EXCLUDE empty), the web session lives in Redis so every Cloud Run
+  # instance sees the same signed-in user. When unset, Spring Boot's Redis auto-config is excluded and the in-memory
+  # session is used, so local dev and tests work without a Redis instance. The session holds the OAuth2 tokens.
   autoconfigure:
     exclude: ${SPRING_AUTOCONFIGURE_EXCLUDE:org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration,org.springframework.boot.autoconfigure.data.redis.RedisReactiveAutoConfiguration}
   data:
@@ -30,21 +39,6 @@ spring:
           max-idle: 4
           min-idle: 0
 
-  # ── Database (used by Flyway only — gateway has no JPA) ──────────
-  datasource:
-    url: jdbc:postgresql://${SUPABASE_DB_HOST:db.zasidonntwaimayumbks.supabase.co}:${SUPABASE_DB_PORT:5432}/${SUPABASE_DB_NAME:postgres}?sslmode=require
-    username: ${DB_USER}
-    password: ${DB_PASSWORD}
-    driver-class-name: org.postgresql.Driver
-    hikari:
-      maximum-pool-size: 2
-      minimum-idle: 0
-      connection-timeout: 10000
-
-  flyway:
-    enabled: true
-    locations: classpath:db/migration
-
   cloud:
     gateway:
       server:
@@ -52,9 +46,10 @@ spring:
           # ── Global defaults ──────────────────────────────────────────
           default-filters:
             - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials, RETAIN_FIRST
+            # Replaces the browser's session cookie with the session's access token on the way to the services.
+            - TokenRelay=bored
 
-          # CORS is configured once in Java (SecurityConfig#corsConfigurationSource)
-          # so local controllers (/auth/**) and proxied routes share the same policy.
+          # CORS comes from common-lib (bored.cors.*), shared by local controllers and proxied routes.
 
           # ── Route definitions (static — no Eureka needed) ───────────
           routes:
@@ -96,11 +91,12 @@ spring:
                 - RewritePath=/services/stream/api-docs(?<segment>/?.*), /api-docs${segment}
 
 # ── Springdoc (aggregated Swagger UI) ──────────────────────────────
+# Switched off in prod (SPRINGDOC_ENABLED=false); the doc paths are not in the gateway's public allow-list anyway.
 springdoc:
   api-docs:
-    enabled: true
+    enabled: ${SPRINGDOC_ENABLED:true}
   swagger-ui:
-    enabled: true
+    enabled: ${SPRINGDOC_ENABLED:true}
     path: /swagger-ui.html
     urls:
       - name: API Gateway
@@ -110,14 +106,18 @@ springdoc:
       - name: Stream Service
         url: /services/stream/api-docs
 
-# ── Supabase Auth ──────────────────────────────────────────────────
-# Supabase signs JWTs with asymmetric ES256 keys; the gateway fetches the
-# public set from the project's JWKS endpoint and validates tokens against
-# it. Override SUPABASE_JWKS_URI directly if you need a non-standard path.
-supabase:
-  url: ${SUPABASE_URL}
-  anon-key: ${SUPABASE_ANON_KEY}
-  jwks-uri: ${SUPABASE_JWKS_URI:${SUPABASE_URL}/auth/v1/.well-known/jwks.json}
+# ── Backend-for-frontend (sign-in against the auth service) ────────
+# The registered redirect URI is {gateway-base-url}/login/oauth2/code/bored.
+bored:
+  bff:
+    issuer: ${AUTH_ISSUER:http://localhost:9000}
+    client-id: ${BORED_WEB_CLIENT_ID:bored-web}
+    client-secret: ${BORED_WEB_CLIENT_SECRET:local-dev-secret}
+    frontend-url: ${FRONTEND_URL:http://localhost:4200}
+    gateway-base-url: ${GATEWAY_BASE_URL:http://localhost:8080}
+    csrf-cookie-name: __Host-XSRF-TOKEN
+    rate-limit:
+      per-minute: 20
 
 # ── Actuator ───────────────────────────────────────────────────────
 # Only expose health + info publicly. The `gateway` endpoint leaks the
