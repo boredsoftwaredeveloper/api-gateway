@@ -154,7 +154,7 @@ resilience4j:
         timeout-duration: 30s
 
 # ── Logging ────────────────────────────────────────────────────────
-# LOG_FORMAT env var flips structured JSON on in Cloud Run (set LOG_FORMAT=ecs).
+# LOG_FORMAT env var flips structured JSON on in Cloud Run (common-lib's CloudLoggingStructuredLogFormatter).
 # Left empty locally so dev logs stay human-readable.
 logging:
   structured:
