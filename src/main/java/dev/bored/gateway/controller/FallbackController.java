@@ -1,5 +1,8 @@
 package dev.bored.gateway.controller;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.cloud.gateway.support.ServerWebExchangeUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -24,6 +27,8 @@ import java.util.Map;
 @RequestMapping("/fallback")
 public class FallbackController {
 
+    private static final Logger log = LoggerFactory.getLogger(FallbackController.class);
+
     /**
      * Fallback for the Profile Service circuit breaker.
      *
@@ -47,6 +52,10 @@ public class FallbackController {
     }
 
     private Mono<Map<String, Object>> buildFallbackResponse(String message, ServerWebExchange exchange) {
+        // The circuit breaker swallows the exception that caused the fallback; without this line it is never seen.
+        Throwable cause = exchange.getAttribute(ServerWebExchangeUtils.CIRCUITBREAKER_EXECUTION_EXCEPTION_ATTR);
+        log.warn("Fallback for {} (request {}) after {}", exchange.getRequest().getPath().value(),
+                exchange.getRequest().getId(), cause == null ? "an open circuit" : cause.toString());
         exchange.getResponse().setStatusCode(HttpStatus.SERVICE_UNAVAILABLE);
         return Mono.just(Map.of(
                 "status", 503,

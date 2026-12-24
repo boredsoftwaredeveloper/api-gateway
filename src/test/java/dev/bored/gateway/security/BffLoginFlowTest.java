@@ -119,6 +119,16 @@ class BffLoginFlowTest {
         registry.add("spring.cloud.gateway.server.webflux.routes[0].id", () -> "profile-service");
         registry.add("spring.cloud.gateway.server.webflux.routes[0].predicates[0]", () -> "Path=/api/v1/profiles/**");
         registry.add("spring.cloud.gateway.server.webflux.routes[0].uri", () -> PROFILE_SERVICE.url("/").toString());
+        // Same shape as production: reads without a token, writes with TokenRelay, both behind the circuit breaker.
+        registry.add("spring.cloud.gateway.server.webflux.routes[0].predicates[1]", () -> "Method=GET,HEAD,OPTIONS");
+        registry.add("spring.cloud.gateway.server.webflux.routes[1].id", () -> "profile-service-write");
+        registry.add("spring.cloud.gateway.server.webflux.routes[1].predicates[0]", () -> "Path=/api/v1/profiles/**");
+        registry.add("spring.cloud.gateway.server.webflux.routes[1].predicates[1]", () -> "Method=POST,PUT,PATCH,DELETE");
+        registry.add("spring.cloud.gateway.server.webflux.routes[1].uri", () -> PROFILE_SERVICE.url("/").toString());
+        registry.add("spring.cloud.gateway.server.webflux.routes[1].filters[0]", () -> "TokenRelay=bored");
+        registry.add("spring.cloud.gateway.server.webflux.routes[1].filters[1].name", () -> "CircuitBreaker");
+        registry.add("spring.cloud.gateway.server.webflux.routes[1].filters[1].args.name", () -> "profileCircuitBreaker");
+        registry.add("spring.cloud.gateway.server.webflux.routes[1].filters[1].args.fallbackUri", () -> "forward:/fallback/profile");
     }
 
     private record SignIn(String anonymousSession, String session) {
@@ -171,25 +181,37 @@ class BffLoginFlowTest {
                 .expectStatus().isOk()
                 .expectBody(String.class).value(token -> assertThat(claim(token, "sub")).isEqualTo(ACCOUNT_ID));
 
-        // The first access token is about to expire, so the gateway refreshes it before relaying.
+        // Reads are public: they carry no token, whatever the browser sent, and never make the gateway refresh one.
         client.get().uri("/api/v1/profiles/1")
                 .cookie(SESSION_COOKIE, session)
                 .header(HttpHeaders.AUTHORIZATION, "Bearer forged")
                 .exchange().expectStatus().isOk();
-        client.get().uri("/api/v1/profiles/1").cookie(SESSION_COOKIE, session)
-                .exchange().expectStatus().isOk();
-        assertThat(SERVICE_REQUESTS).extracting(r -> r.getHeader(HttpHeaders.AUTHORIZATION))
-                .containsExactly("Bearer access-2", "Bearer access-2");
-        assertThat(SERVICE_REQUESTS).extracting(r -> r.getHeader("X-Forwarded-Authorization")).containsOnlyNulls();
-        assertThat(AUTH_REQUESTS).filteredOn(seen -> seen.body().contains("grant_type=refresh_token"))
-                .singleElement().satisfies(seen -> assertThat(seen.body()).contains("refresh_token=refresh-1"));
+        assertThat(SERVICE_REQUESTS).extracting(r -> r.getHeader(HttpHeaders.AUTHORIZATION)).containsOnlyNulls();
+        assertThat(AUTH_REQUESTS).noneMatch(seen -> seen.body().contains("grant_type=refresh_token"));
 
         EntityExchangeResult<Map> csrf = client.get().uri("/csrf").cookie(SESSION_COOKIE, session)
                 .exchange().expectStatus().isOk().expectBody(Map.class).returnResult();
         String csrfCookie = cookie(csrf, "__Host-XSRF-TOKEN");
+        String csrfToken = String.valueOf(csrf.getResponseBody().get("token"));
+
+        // Writes carry the session's access token. The first one is about to expire, so it is refreshed (once).
+        for (int i = 0; i < 2; i++) {
+            client.put().uri("/api/v1/profiles/1")
+                    .cookie(SESSION_COOKIE, session).cookie("__Host-XSRF-TOKEN", csrfCookie)
+                    .header("X-XSRF-TOKEN", csrfToken)
+                    .header(HttpHeaders.ORIGIN, ORIGIN)
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer forged")
+                    .exchange().expectStatus().isOk();
+        }
+        assertThat(SERVICE_REQUESTS).extracting(r -> r.getHeader(HttpHeaders.AUTHORIZATION))
+                .containsExactly(null, "Bearer access-2", "Bearer access-2");
+        assertThat(SERVICE_REQUESTS).extracting(r -> r.getHeader("X-Forwarded-Authorization")).containsOnlyNulls();
+        assertThat(AUTH_REQUESTS).filteredOn(seen -> seen.body().contains("grant_type=refresh_token"))
+                .singleElement().satisfies(seen -> assertThat(seen.body()).contains("refresh_token=refresh-1"));
+
         client.post().uri("/logout")
                 .cookie(SESSION_COOKIE, session).cookie("__Host-XSRF-TOKEN", csrfCookie)
-                .header("X-XSRF-TOKEN", String.valueOf(csrf.getResponseBody().get("token")))
+                .header("X-XSRF-TOKEN", csrfToken)
                 .header(HttpHeaders.ORIGIN, ORIGIN)
                 .exchange().expectStatus().isFound()
                 .expectHeader().value(HttpHeaders.LOCATION, location -> assertThat(location)
@@ -200,7 +222,7 @@ class BffLoginFlowTest {
                 .singleElement().satisfies(seen -> {
                     assertThat(seen.body()).contains("token=refresh-2");
                     assertThat(seen.authorization()).isEqualTo("Basic " + Base64.getEncoder()
-                            .encodeToString("bored-web:test-secret".getBytes(StandardCharsets.UTF_8)));
+                            .encodeToString("bored-web:test%2Bsecret%2F%3D".getBytes(StandardCharsets.UTF_8)));
                 });
         client.get().uri("/session").cookie(SESSION_COOKIE, session).exchange()
                 .expectStatus().isUnauthorized();

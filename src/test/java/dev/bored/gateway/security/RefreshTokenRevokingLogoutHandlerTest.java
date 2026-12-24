@@ -43,7 +43,7 @@ class RefreshTokenRevokingLogoutHandlerTest {
         authServer = new MockWebServer();
         authServer.start();
         authorizedClients = mock(ServerOAuth2AuthorizedClientRepository.class);
-        BffProperties properties = new BffProperties(authServer.url("/").toString().replaceAll("/$", ""), "bored-web", "secret",
+        BffProperties properties = new BffProperties(authServer.url("/").toString().replaceAll("/$", ""), "bored-web", "se+cr/et=",
                 "https://app.example", "https://api.example", "__Host-XSRF-TOKEN", new BffProperties.RateLimit(20));
         handler = new RefreshTokenRevokingLogoutHandler(authorizedClients, WebClient.create(), properties);
     }
@@ -62,7 +62,8 @@ class RefreshTokenRevokingLogoutHandlerTest {
 
         RecordedRequest request = authServer.takeRequest(2, TimeUnit.SECONDS);
         assertThat(request.getPath()).isEqualTo("/oauth2/revoke");
-        assertThat(request.getHeader("Authorization")).startsWith("Basic ");
+        assertThat(request.getHeader("Authorization")).isEqualTo("Basic " + java.util.Base64.getEncoder()
+                .encodeToString("bored-web:se%2Bcr%2Fet%3D".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
         assertThat(request.getBody().readUtf8()).contains("token=refresh-9", "token_type_hint=refresh_token");
     }
 

@@ -23,8 +23,6 @@ spring:
     gateway:
       server:
         webflux:
-          default-filters:
-            - TokenRelay=bored
           globalcors:
             cors-configurations:
               '[/**]':
@@ -56,7 +54,7 @@ bored:
   bff:
     issuer: http://auth.test
     client-id: bored-web
-    client-secret: test-secret
+    client-secret: test+secret/=
     frontend-url: http://localhost:4200
     gateway-base-url: http://localhost:8080
     csrf-cookie-name: __Host-XSRF-TOKEN
