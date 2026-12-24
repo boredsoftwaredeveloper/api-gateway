@@ -26,6 +26,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.reactive.server.EntityExchangeResult;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.web.reactive.function.BodyInserters;
 import org.springframework.web.util.UriComponentsBuilder;
 import org.springframework.web.util.UriUtils;
 
@@ -102,6 +103,8 @@ class BffLoginFlowTest {
     void absoluteUrls() {
         // The auto-configured client is bound to the application context, whose requests carry no scheme or host.
         client = autoConfiguredClient.mutate().baseUrl("http://localhost:8080").build();
+        AUTH_REQUESTS.clear();
+        SERVICE_REQUESTS.clear();
     }
 
     @AfterAll
@@ -118,8 +121,10 @@ class BffLoginFlowTest {
         registry.add("spring.cloud.gateway.server.webflux.routes[0].uri", () -> PROFILE_SERVICE.url("/").toString());
     }
 
-    @Test
-    void signInUseAndSignOut() {
+    private record SignIn(String anonymousSession, String session) {
+    }
+
+    private SignIn signIn() {
         EntityExchangeResult<byte[]> authorize = client.get().uri("/oauth2/authorization/bored").exchange()
                 .expectStatus().isFound().expectBody().returnResult();
         var query = UriComponentsBuilder.fromUriString(authorize.getResponseHeaders().getFirst(HttpHeaders.LOCATION))
@@ -131,8 +136,33 @@ class BffLoginFlowTest {
                 .uri("/login/oauth2/code/bored?code=code-1&state={state}", UriUtils.decode(query.getFirst("state"), StandardCharsets.UTF_8))
                 .cookie(SESSION_COOKIE, anonymousSession)
                 .exchange().expectStatus().isFound().expectHeader().location(ORIGIN).expectBody().returnResult();
-        String session = cookie(callback, SESSION_COOKIE);
+        return new SignIn(anonymousSession, cookie(callback, SESSION_COOKIE));
+    }
 
+    @Test
+    void logoutByFormPostLikeTheBrowserDoes() {
+        String session = signIn().session();
+        EntityExchangeResult<Map> csrf = client.get().uri("/csrf").cookie(SESSION_COOKIE, session)
+                .exchange().expectStatus().isOk().expectBody(Map.class).returnResult();
+
+        client.post().uri("/logout")
+                .cookie(SESSION_COOKIE, session).cookie("__Host-XSRF-TOKEN", cookie(csrf, "__Host-XSRF-TOKEN"))
+                .header(HttpHeaders.ORIGIN, ORIGIN)
+                .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                .body(BodyInserters.fromFormData("_csrf", String.valueOf(csrf.getResponseBody().get("token"))))
+                .exchange().expectStatus().isFound()
+                .expectHeader().value(HttpHeaders.LOCATION, location -> assertThat(location).startsWith(issuer() + "/connect/logout"));
+
+        assertThat(AUTH_REQUESTS).filteredOn(seen -> "/oauth2/revoke".equals(seen.path()))
+                .singleElement().satisfies(seen -> assertThat(seen.body()).contains("token=refresh-1"));
+        client.get().uri("/session").cookie(SESSION_COOKIE, session).exchange().expectStatus().isUnauthorized();
+    }
+
+    @Test
+    void signInUseAndSignOut() {
+        SignIn signIn = signIn();
+        String anonymousSession = signIn.anonymousSession();
+        String session = signIn.session();
         assertThat(session).as("a new session id is issued at login").isNotEqualTo(anonymousSession);
         client.get().uri("/session").cookie(SESSION_COOKIE, anonymousSession).exchange()
                 .expectStatus().isUnauthorized();
