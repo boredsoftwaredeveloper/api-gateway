@@ -1,20 +1,30 @@
 server:
   port: 8080
+  reactive:
+    session:
+      cookie:
+        name: __Host-SESSION
+        secure: true
+        http-only: true
+        same-site: lax
+        path: /
 
 spring:
   application:
     name: api-gateway
 
-  # Disable DataSource and Flyway in tests (no real DB needed)
+  # Redis (and therefore the Redis-backed web session) is off in tests; the in-memory session is used.
   autoconfigure:
     exclude:
-      - org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration
-      - org.springframework.boot.autoconfigure.flyway.FlywayAutoConfiguration
+      - org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration
+      - org.springframework.boot.autoconfigure.data.redis.RedisReactiveAutoConfiguration
 
   cloud:
     gateway:
       server:
         webflux:
+          default-filters:
+            - TokenRelay=bored
           globalcors:
             cors-configurations:
               '[/**]':
@@ -41,11 +51,17 @@ spring:
               predicates:
                 - Path=/api/v1/feed/**
 
-# Test Supabase config — decoder is never invoked in tests (no real bearer tokens).
-supabase:
-  url: http://localhost:9999
-  anon-key: test-anon-key
-  jwks-uri: http://localhost:0/.well-known/jwks.json
+# Sign-in client settings (no real auth service is contacted in tests). — decoder is never invoked in tests (no real bearer tokens).
+bored:
+  bff:
+    issuer: http://auth.test
+    client-id: bored-web
+    client-secret: test-secret
+    frontend-url: http://localhost:4200
+    gateway-base-url: http://localhost:8080
+    csrf-cookie-name: __Host-XSRF-TOKEN
+    rate-limit:
+      per-minute: 20
 
 # Disable Swagger in tests
 springdoc:

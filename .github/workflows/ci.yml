@@ -98,5 +98,5 @@ jobs:
             --cpu=1 \
             --concurrency=80 \
             --timeout=60 \
-            --update-secrets=DB_USER=DB_USER:latest,DB_PASSWORD=DB_PASSWORD:latest,SUPABASE_ANON_KEY=SUPABASE_ANON_KEY:latest,REDIS_PASSWORD=REDIS_PASSWORD:latest \
-            --update-env-vars=LOG_FORMAT=dev.bored.common.logging.CloudLoggingStructuredLogFormatter,GOOGLE_CLOUD_PROJECT=${{ env.GCP_PROJECT }},SUPABASE_DB_HOST=aws-1-ap-southeast-2.pooler.supabase.com,SPRING_AUTOCONFIGURE_EXCLUDE=,REDIS_SSL_ENABLED=true,PROFILE_SERVICE_URL=${{ steps.urls.outputs.PROFILE_URL }},REGRET_STREAM_URL=${{ steps.urls.outputs.REGRET_URL }}
+            --update-secrets=BORED_WEB_CLIENT_SECRET=BORED_WEB_CLIENT_SECRET:latest,REDIS_PASSWORD=REDIS_PASSWORD:latest \
+            --update-env-vars=LOG_FORMAT=dev.bored.common.logging.CloudLoggingStructuredLogFormatter,GOOGLE_CLOUD_PROJECT=${{ env.GCP_PROJECT }},AUTH_ISSUER=https://auth.boredsoftwaredeveloper.xyz,FRONTEND_URL=https://boredsoftwaredeveloper.xyz,GATEWAY_BASE_URL=https://api.boredsoftwaredeveloper.xyz,SPRINGDOC_ENABLED=false,REDIS_HOST=liked-platypus-77077.upstash.io,REDIS_PORT=6379,SPRING_AUTOCONFIGURE_EXCLUDE=,REDIS_SSL_ENABLED=true,PROFILE_SERVICE_URL=${{ steps.urls.outputs.PROFILE_URL }},REGRET_STREAM_URL=${{ steps.urls.outputs.REGRET_URL }}

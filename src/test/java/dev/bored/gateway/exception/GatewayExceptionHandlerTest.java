@@ -43,7 +43,9 @@ class GatewayExceptionHandlerTest {
 
         String body = response.getBodyAsString().block();
         assertThat(body).contains("\"status\":500");
-        assertThat(body).contains("\"message\":\"Something broke\"");
+        assertThat(body).contains("\"message\":\"Request failed\"");
+        assertThat(body).doesNotContain("Something broke");
+        assertThat(body).contains("\"requestId\":\"" + request.getId() + "\"");
         assertThat(body).contains("\"path\":\"/api/v1/profiles/1\"");
     }
 
@@ -56,7 +58,7 @@ class GatewayExceptionHandlerTest {
         when(exchange.getRequest()).thenReturn(request);
         when(exchange.getResponse()).thenReturn(response);
 
-        RuntimeException ex = new RuntimeException("bad \"input\"");
+        ResponseStatusException ex = new ResponseStatusException(HttpStatus.BAD_REQUEST, "bad \"input\"");
 
         StepVerifier.create(handler.handle(exchange, ex))
                 .verifyComplete();
@@ -66,7 +68,7 @@ class GatewayExceptionHandlerTest {
     }
 
     @Test
-    void handle_handlesNullMessage() {
+    void handle_usesGenericMessageWhenThereIsNoReason() {
         MockServerHttpRequest request = MockServerHttpRequest.get("/null-test").build();
         MockServerHttpResponse response = new MockServerHttpResponse();
 
@@ -74,13 +76,13 @@ class GatewayExceptionHandlerTest {
         when(exchange.getRequest()).thenReturn(request);
         when(exchange.getResponse()).thenReturn(response);
 
-        RuntimeException ex = new RuntimeException((String) null);
+        ResponseStatusException ex = new ResponseStatusException(HttpStatus.BAD_GATEWAY);
 
         StepVerifier.create(handler.handle(exchange, ex))
                 .verifyComplete();
 
         String body = response.getBodyAsString().block();
-        assertThat(body).contains("\"message\":\"Unknown error\"");
+        assertThat(body).contains("\"message\":\"Request failed\"");
     }
 
     @Test

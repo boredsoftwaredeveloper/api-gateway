@@ -1,0 +1,32 @@
+package dev.bored.gateway.filter;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
+
+import java.net.InetSocketAddress;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class ClientIpTest {
+
+    @Test
+    void usesTheLastHopBecauseEverythingLeftOfItIsClientControlled() {
+        var request = MockServerHttpRequest.get("/").header("X-Forwarded-For", "6.6.6.6, 10.0.0.1, 203.0.113.9").build();
+
+        assertThat(ClientIp.resolve(request)).isEqualTo("203.0.113.9");
+    }
+
+    @Test
+    void fallsBackToTheConnectionAddress() {
+        var request = MockServerHttpRequest.get("/").remoteAddress(new InetSocketAddress("198.51.100.7", 4000)).build();
+
+        assertThat(ClientIp.resolve(request)).isEqualTo("198.51.100.7");
+    }
+
+    @Test
+    void isUnknownWithoutAnyAddress() {
+        assertThat(ClientIp.resolve(MockServerHttpRequest.get("/").build())).isEqualTo(ClientIp.UNKNOWN);
+        assertThat(ClientIp.resolve(MockServerHttpRequest.get("/").header("X-Forwarded-For", "1.2.3.4, ").build()))
+                .isEqualTo(ClientIp.UNKNOWN);
+    }
+}
