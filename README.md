@@ -23,7 +23,7 @@ Spring Cloud Gateway service — single entry point for all client traffic.
 |----------|---------|
 | `GET /oauth2/authorization/bored` | Browser navigation that starts sign-in (authorization code + PKCE + client secret) |
 | `GET /login/oauth2/code/bored` | Callback registered at the auth service; always ends on `FRONTEND_URL` (`/login?error=sso` on failure) |
-| `GET /session` | `200 application/jwt` with the signed ID token (the app decodes it for display), `401` when signed out |
+| `GET /session` | `200 application/jwt` with the signed ID token (the app decodes it for display), `204` when signed out |
 | `GET /csrf` | `{headerName, parameterName, token}`; also sets the `__Host-XSRF-TOKEN` cookie. Send the token back on `POST`/`PUT`/`DELETE` |
 | `POST /logout` | Revokes the refresh token, ends the session and the auth-service session, then redirects to `FRONTEND_URL` |
 

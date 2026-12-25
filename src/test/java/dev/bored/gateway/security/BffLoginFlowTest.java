@@ -165,7 +165,7 @@ class BffLoginFlowTest {
 
         assertThat(AUTH_REQUESTS).filteredOn(seen -> "/oauth2/revoke".equals(seen.path()))
                 .singleElement().satisfies(seen -> assertThat(seen.body()).contains("token=refresh-1"));
-        client.get().uri("/session").cookie(SESSION_COOKIE, session).exchange().expectStatus().isUnauthorized();
+        client.get().uri("/session").cookie(SESSION_COOKIE, session).exchange().expectStatus().isNoContent();
     }
 
     @Test
@@ -175,7 +175,7 @@ class BffLoginFlowTest {
         String session = signIn.session();
         assertThat(session).as("a new session id is issued at login").isNotEqualTo(anonymousSession);
         client.get().uri("/session").cookie(SESSION_COOKIE, anonymousSession).exchange()
-                .expectStatus().isUnauthorized();
+                .expectStatus().isNoContent();
 
         client.get().uri("/session").cookie(SESSION_COOKIE, session).exchange()
                 .expectStatus().isOk()
@@ -225,7 +225,7 @@ class BffLoginFlowTest {
                             .encodeToString("bored-web:test%2Bsecret%2F%3D".getBytes(StandardCharsets.UTF_8)));
                 });
         client.get().uri("/session").cookie(SESSION_COOKIE, session).exchange()
-                .expectStatus().isUnauthorized();
+                .expectStatus().isNoContent();
     }
 
     private static String issuer() {

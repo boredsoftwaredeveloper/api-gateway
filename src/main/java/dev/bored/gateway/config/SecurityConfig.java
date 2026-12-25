@@ -84,7 +84,8 @@ public class SecurityConfig {
                         .pathMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
                         .pathMatchers("/fallback/**", "/csrf").permitAll()
                         .pathMatchers("/oauth2/authorization/**", "/login/oauth2/code/**").permitAll()
-                        .pathMatchers(HttpMethod.GET, "/session").authenticated()
+                        // Nobody signed in is an answer (204 from SessionController), not an error.
+                        .pathMatchers(HttpMethod.GET, "/session").permitAll()
                         .pathMatchers(HttpMethod.POST, "/api/**").authenticated()
                         .pathMatchers(HttpMethod.PUT, "/api/**").authenticated()
                         .pathMatchers(HttpMethod.DELETE, "/api/**").authenticated()

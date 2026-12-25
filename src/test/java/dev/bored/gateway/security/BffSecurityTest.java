@@ -68,10 +68,11 @@ class BffSecurityTest {
     }
 
     @Test
-    void anonymousSessionRequestGetsPlain401() {
+    void anonymousSessionRequestGetsNoContentNotAnError() {
         client.get().uri("/session").exchange()
-                .expectStatus().isUnauthorized()
-                .expectHeader().doesNotExist(HttpHeaders.LOCATION);
+                .expectStatus().isNoContent()
+                .expectHeader().doesNotExist(HttpHeaders.LOCATION)
+                .expectHeader().cacheControl(CacheControl.noStore());
     }
 
     @Test
