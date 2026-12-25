@@ -14,12 +14,6 @@ import org.springframework.web.server.WebFilterChain;
 import reactor.core.publisher.Mono;
 
 import java.time.Clock;
-import java.time.Duration;
-import java.time.Instant;
-import java.util.ArrayDeque;
-import java.util.Deque;
-import java.util.LinkedHashMap;
-import java.util.Map;
 
 /**
  * Per-caller limit on the endpoints that start or finish a sign-in and on logout, so they cannot be used to flood the
@@ -33,17 +27,9 @@ import java.util.Map;
 public class SignInRateLimitFilter implements WebFilter, Ordered {
 
     private static final Logger log = LoggerFactory.getLogger(SignInRateLimitFilter.class);
-    static final int MAX_CALLERS = 10_000;
-    private static final Duration WINDOW = Duration.ofMinutes(1);
+    static final int MAX_CALLERS = SlidingWindowLimiter.MAX_KEYS;
 
-    private final int limit;
-    private final Clock clock;
-    private final Map<String, Deque<Instant>> hits = new LinkedHashMap<>(256, 0.75f, true) {
-        @Override
-        protected boolean removeEldestEntry(Map.Entry<String, Deque<Instant>> eldest) {
-            return size() > MAX_CALLERS;
-        }
-    };
+    private final SlidingWindowLimiter limiter;
 
     @Autowired
     public SignInRateLimitFilter(BffProperties properties) {
@@ -51,8 +37,7 @@ public class SignInRateLimitFilter implements WebFilter, Ordered {
     }
 
     SignInRateLimitFilter(int limit, Clock clock) {
-        this.limit = limit;
-        this.clock = clock;
+        this.limiter = new SlidingWindowLimiter(limit, clock);
     }
 
     @Override
@@ -60,7 +45,7 @@ public class SignInRateLimitFilter implements WebFilter, Ordered {
         if (!isLimited(exchange)) {
             return chain.filter(exchange);
         }
-        long retryAfter = tryAcquire(ClientIp.resolve(exchange.getRequest()));
+        long retryAfter = limiter.tryAcquire(ClientIp.resolve(exchange.getRequest()));
         if (retryAfter == 0) {
             return chain.filter(exchange);
         }
@@ -75,21 +60,6 @@ public class SignInRateLimitFilter implements WebFilter, Ordered {
         return path.startsWith("/oauth2/authorization/")
                 || path.startsWith("/login/oauth2/code/")
                 || (HttpMethod.POST.equals(exchange.getRequest().getMethod()) && path.equals("/logout"));
-    }
-
-    /** @return 0 when the hit is allowed, otherwise the seconds to wait */
-    private synchronized long tryAcquire(String caller) {
-        Instant now = clock.instant();
-        Deque<Instant> times = hits.computeIfAbsent(caller, ignored -> new ArrayDeque<>());
-        Instant cutoff = now.minus(WINDOW);
-        while (!times.isEmpty() && !times.peekFirst().isAfter(cutoff)) {
-            times.pollFirst();
-        }
-        if (times.size() >= limit) {
-            return Math.max(1, Duration.between(now, times.peekFirst().plus(WINDOW)).toSeconds());
-        }
-        times.addLast(now);
-        return 0;
     }
 
     @Override
