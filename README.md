@@ -4,7 +4,7 @@ Spring Cloud Gateway service — single entry point for all client traffic.
 
 ## What it does
 - **Sign-in (backend-for-frontend):** the gateway is the OAuth2 client of the auth service. The browser only ever holds an `HttpOnly` `__Host-SESSION` cookie; access and refresh tokens stay in the server-side session (Redis, shared by all instances) and are attached to proxied calls (`TokenRelay`)
-- **Routing:** Static routes to backend services via env vars (`PROFILE_SERVICE_URL`, `REGRET_STREAM_URL`)
+- **Routing:** Static routes to backend services via env vars (`PROFILE_SERVICE_URL`, `REGRET_STREAM_URL`, `LABS_SERVICE_URL`)
 - **CORS:** Allows `boredsoftwaredeveloper.xyz` and `localhost:4200`
 - **Circuit Breaking:** Resilience4j per route with fallback responses
 - **Request Logging:** Method, path, status, latency on every request
@@ -16,7 +16,18 @@ Spring Cloud Gateway service — single entry point for all client traffic.
 # Gateway on http://localhost:8080
 # Expects Profile Service on http://localhost:8081
 # Expects Regret Stream on http://localhost:8082
+# Expects Labs Service on http://localhost:8084
 ```
+
+## Routes
+| Path | Who may call it | Goes to |
+|------|-----------------|---------|
+| `/api/v1/profiles/**`, `/api/v1/experiences/**`, `/api/v1/achievements/**`, `/api/v1/aspirations/**` | `GET` anyone; `POST`, `PUT`, `DELETE` signed in | Profile Service (`PROFILE_SERVICE_URL`) |
+| `/api/v1/feed/**` | `GET` anyone; `POST`, `PUT`, `DELETE` signed in | Regret Stream (`REGRET_STREAM_URL`) |
+| `/api/v1/expenses/**` (Hisab Barabar) | `GET`, `POST`, `PUT`, `DELETE`, all signed in: reads are private too | Labs Service (`LABS_SERVICE_URL`) |
+| `POST /api/v1/expenses/guest/**` (the anonymous calculators) | anyone, with the CSRF token and an allowed `Origin`; no session is needed | Labs Service |
+
+Public reads load no session and relay no token; every other proxied call relays the session's access token (`TokenRelay`), except the guest calls: they never carry a token, even when a session exists. The guest calls are limited per caller address and, in total, per gateway instance (variables below). Over a limit the answer is `429` with `Retry-After` and a JSON error body (`status`, `error`, `message`, `timestamp`, `path`). Each instance counts for itself, so with two instances the real ceiling is twice the setting. When a circuit breaker trips, every method gets the `503` JSON fallback. Labs has a breaker and a 50 s time limit of its own, since it takes about 23 s to start from cold.
 
 ## Sign-in endpoints
 | Endpoint | Purpose |
@@ -27,7 +38,7 @@ Spring Cloud Gateway service — single entry point for all client traffic.
 | `GET /csrf` | `{headerName, parameterName, token}`; also sets the `__Host-XSRF-TOKEN` cookie. Send the token back on `POST`/`PUT`/`DELETE` |
 | `POST /logout` | Revokes the refresh token, ends the session and the auth-service session, then redirects to `FRONTEND_URL` |
 
-Anything a caller sends in `Authorization` / `X-Forwarded-Authorization` is dropped; only the session's token is relayed. Writes also need an allowed `Origin`. Everything not listed (apart from `GET /api/**`, health and info) is denied.
+Anything a caller sends in `Authorization` / `X-Forwarded-Authorization` is dropped; only the session's token is relayed. Writes also need an allowed `Origin`. Everything not listed (apart from `GET /api/**` other than `/api/v1/expenses/**`, health and info) is denied.
 
 ## Environment variables
 | Variable | Default | Description |
@@ -35,6 +46,9 @@ Anything a caller sends in `Authorization` / `X-Forwarded-Authorization` is drop
 | `SERVER_PORT` | `8080` | Gateway listen port |
 | `PROFILE_SERVICE_URL` | `http://localhost:8081` | Profile Service Cloud Run URL |
 | `REGRET_STREAM_URL` | `http://localhost:8082` | Regret Stream Service Cloud Run URL |
+| `LABS_SERVICE_URL` | `http://localhost:8084` | Labs Service (Hisab Barabar) Cloud Run URL |
+| `GUEST_RATE_LIMIT_PER_MINUTE` | `120` | Guest calculator calls per caller address per minute (at least 1) |
+| `GUEST_RATE_LIMIT_GLOBAL_PER_MINUTE` | `600` | Guest calculator calls per minute from all callers together, per gateway instance (at least 1) |
 | `AUTH_ISSUER` | `http://localhost:9000` | Public URL of the auth service |
 | `BORED_WEB_CLIENT_ID` | `bored-web` | Registered client id |
 | `BORED_WEB_CLIENT_SECRET` | `local-dev-secret` | Client secret (Secret Manager in production) |
@@ -55,5 +69,6 @@ docker build -t api-gateway .
 docker run -p 8080:8080 \
   -e PROFILE_SERVICE_URL=http://host.docker.internal:8081 \
   -e REGRET_STREAM_URL=http://host.docker.internal:8082 \
+  -e LABS_SERVICE_URL=http://host.docker.internal:8084 \
   api-gateway
 ```
