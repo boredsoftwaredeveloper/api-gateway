@@ -16,6 +16,7 @@ import org.springframework.validation.annotation.Validated;
  *                       instead of from forwarded headers
  * @param csrfCookieName name of the CSRF cookie; keep the {@code __Host-} prefix except for plain-http local runs
  * @param rateLimit      per-caller limits on the sign-in, callback and logout endpoints
+ * @param guestRateLimit limits on the anonymous guest calculators of Hisab Barabar
  * @author Bored Software Developer
  * @since 2026-12-26
  */
@@ -28,7 +29,8 @@ public record BffProperties(
         @NotBlank String frontendUrl,
         @NotBlank String gatewayBaseUrl,
         @NotBlank @DefaultValue("__Host-XSRF-TOKEN") String csrfCookieName,
-        @DefaultValue RateLimit rateLimit) {
+        @DefaultValue RateLimit rateLimit,
+        @DefaultValue GuestRateLimit guestRateLimit) {
 
     public static final String REGISTRATION_ID = "bored";
 
@@ -36,6 +38,16 @@ public record BffProperties(
      * @param perMinute requests per caller per minute to each limited endpoint
      */
     public record RateLimit(@DefaultValue("20") int perMinute) {
+    }
+
+    /**
+     * Each gateway instance counts for itself, so with several instances the real ceiling is the setting times the
+     * number of instances.
+     *
+     * @param perMinute       requests per caller address per minute to the guest calculators
+     * @param globalPerMinute requests per minute to the guest calculators from all callers together
+     */
+    public record GuestRateLimit(@DefaultValue("120") int perMinute, @DefaultValue("600") int globalPerMinute) {
     }
 
     public String redirectUri() {

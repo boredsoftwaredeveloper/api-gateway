@@ -54,6 +54,17 @@ public class FallbackController {
         return buildFallbackResponse("Regret Stream Service is currently unavailable. Please try again later.", exchange);
     }
 
+    /**
+     * Fallback for the Labs Service circuit breaker.
+     *
+     * @param exchange the current server web exchange
+     * @return a 503 JSON response indicating the labs service is unavailable
+     */
+    @RequestMapping("/labs")
+    public Mono<Map<String, Object>> labsFallback(ServerWebExchange exchange) {
+        return buildFallbackResponse("Labs Service is currently unavailable. Please try again later.", exchange);
+    }
+
     private Mono<Map<String, Object>> buildFallbackResponse(String message, ServerWebExchange exchange) {
         // The circuit breaker swallows the exception that caused the fallback; without this line it is never seen.
         Throwable cause = exchange.getAttribute(ServerWebExchangeUtils.CIRCUITBREAKER_EXECUTION_EXCEPTION_ATTR);

@@ -54,6 +54,19 @@ class FallbackControllerTest {
                 .jsonPath("$.timestamp").isNotEmpty();
     }
 
+    @Test
+    void labsFallback_returns503WithStructuredResponse() {
+        webTestClient.get().uri("/fallback/labs")
+                .exchange()
+                .expectStatus().isEqualTo(503)
+                .expectBody()
+                .jsonPath("$.status").isEqualTo(503)
+                .jsonPath("$.error").isEqualTo("SERVICE_UNAVAILABLE")
+                .jsonPath("$.message").isEqualTo("Labs Service is currently unavailable. Please try again later.")
+                .jsonPath("$.path").isEqualTo("/fallback/labs")
+                .jsonPath("$.timestamp").isNotEmpty();
+    }
+
     /** A tripped breaker forwards the request with its original method, so a write needs the fallback too. */
     @ParameterizedTest
     @MethodSource("writes")
@@ -72,6 +85,7 @@ class FallbackControllerTest {
     private static Stream<Arguments> writes() {
         return Stream.of("POST", "PUT", "PATCH", "DELETE").flatMap(method -> Stream.of(
                 Arguments.of(method, "/fallback/profile", "Profile Service is currently unavailable. Please try again later."),
-                Arguments.of(method, "/fallback/regret", "Regret Stream Service is currently unavailable. Please try again later.")));
+                Arguments.of(method, "/fallback/regret", "Regret Stream Service is currently unavailable. Please try again later."),
+                Arguments.of(method, "/fallback/labs", "Labs Service is currently unavailable. Please try again later.")));
     }
 }

@@ -80,6 +80,10 @@ public class SecurityConfig {
                 // XHR callers must get a plain 401, never an HTML redirect: signing in is an explicit navigation.
                 .exceptionHandling(handling -> handling.authenticationEntryPoint(new HttpStatusServerEntryPoint(HttpStatus.UNAUTHORIZED)))
                 .authorizeExchange(exchange -> exchange
+                        // Hisab Barabar is private to the signed-in owner, reads included, except the two anonymous calculators.
+                        // These two rules must stay ahead of the public GET rule below: the first match wins.
+                        .pathMatchers(HttpMethod.POST, "/api/v1/expenses/guest/**").permitAll()
+                        .pathMatchers("/api/v1/expenses/**").authenticated()
                         .pathMatchers(HttpMethod.GET, "/api/**").permitAll()
                         .pathMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
                         .pathMatchers("/fallback/**", "/csrf").permitAll()

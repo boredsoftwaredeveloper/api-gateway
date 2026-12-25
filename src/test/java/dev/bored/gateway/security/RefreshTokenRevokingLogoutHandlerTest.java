@@ -44,7 +44,8 @@ class RefreshTokenRevokingLogoutHandlerTest {
         authServer.start();
         authorizedClients = mock(ServerOAuth2AuthorizedClientRepository.class);
         BffProperties properties = new BffProperties(authServer.url("/").toString().replaceAll("/$", ""), "bored-web", "se+cr/et=",
-                "https://app.example", "https://api.example", "__Host-XSRF-TOKEN", new BffProperties.RateLimit(20));
+                "https://app.example", "https://api.example", "__Host-XSRF-TOKEN", new BffProperties.RateLimit(20),
+                new BffProperties.GuestRateLimit(120, 600));
         handler = new RefreshTokenRevokingLogoutHandler(authorizedClients, WebClient.create(), properties);
     }
 
