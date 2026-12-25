@@ -4,7 +4,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.cloud.gateway.support.ServerWebExchangeUtils;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ServerWebExchange;
@@ -18,6 +17,10 @@ import java.util.Map;
  * <p>
  * Returns a structured JSON error response so the client receives
  * a meaningful message instead of a raw connection timeout.
+ * </p>
+ * <p>
+ * Every HTTP method is mapped: a tripped breaker forwards the request with its
+ * original method, so a write would otherwise be answered with 405.
  * </p>
  *
  * @author Bored Software Developer
@@ -35,7 +38,7 @@ public class FallbackController {
      * @param exchange the current server web exchange
      * @return a 503 JSON response indicating the profile service is unavailable
      */
-    @GetMapping("/profile")
+    @RequestMapping("/profile")
     public Mono<Map<String, Object>> profileFallback(ServerWebExchange exchange) {
         return buildFallbackResponse("Profile Service is currently unavailable. Please try again later.", exchange);
     }
@@ -46,7 +49,7 @@ public class FallbackController {
      * @param exchange the current server web exchange
      * @return a 503 JSON response indicating the regret stream service is unavailable
      */
-    @GetMapping("/regret")
+    @RequestMapping("/regret")
     public Mono<Map<String, Object>> regretFallback(ServerWebExchange exchange) {
         return buildFallbackResponse("Regret Stream Service is currently unavailable. Please try again later.", exchange);
     }
