@@ -28,7 +28,7 @@ Spring Cloud Gateway service — single entry point for all client traffic.
 | `/api/v1/expenses/**` (Hisab Barabar) | `GET`, `POST`, `PUT`, `DELETE`, all signed in: reads are private too | Labs Service (`LABS_SERVICE_URL`) |
 | `POST /api/v1/expenses/guest/**` (the anonymous calculators) | anyone, with the CSRF token and an allowed `Origin`; no session is needed | Labs Service |
 
-Public reads load no session and relay no token; every other proxied call relays the session's access token (`TokenRelay`), except the guest calls: they never carry a token, even when a session exists. The guest calls are limited per caller address and, in total, per gateway instance (variables below). Over a limit the answer is `429` with `Retry-After` and a JSON error body (`status`, `error`, `message`, `timestamp`, `path`). Each instance counts for itself, so with two instances the real ceiling is twice the setting. When a circuit breaker trips, every method gets the `503` JSON fallback. Labs has a breaker and a 50 s time limit of its own, since it takes about 23 s to start from cold.
+Public reads load no session and relay no token; every other proxied call relays the session's access token (`TokenRelay`), except the guest calls: they never carry a token, even when a session exists. The guest calls are limited per caller address (an IPv6 caller by its /64) and, in total, per gateway instance (variables below). Over a limit the answer is `429` with `Retry-After` and a JSON error body (`status`, `error`, `message`, `timestamp`, `path`). Each instance counts for itself, so with two instances the real ceiling is twice the setting. When a circuit breaker trips, every method gets the `503` JSON fallback. Labs has a breaker and a 50 s time limit of its own, since it takes about 23 s to start from cold.
 
 ## Sign-in endpoints
 | Endpoint | Purpose |
@@ -65,7 +65,7 @@ gcloud scheduler jobs create http warm-all --location=us-central1 --schedule="*/
 | `BORED_WEB_CLIENT_SECRET` | `local-dev-secret` | Client secret (Secret Manager in production) |
 | `FRONTEND_URL` | `http://localhost:4200` | The only place the browser is redirected to after sign-in or logout |
 | `GATEWAY_BASE_URL` | `http://localhost:8080` | Public URL of this gateway; the redirect URI is `<this>/login/oauth2/code/bored` |
-| `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` / `REDIS_SSL_ENABLED` | unset | Shared web-session store; unset means in-memory sessions (local runs) |
+| `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` / `REDIS_SSL_ENABLED` | unset | Shared web-session store; unset means in-memory sessions (local runs). The public `/actuator/health` does not check it: anyone can call it, and each check would spend an Upstash command |
 | `SPRINGDOC_ENABLED` | `true` | Swagger UI and API docs; `false` in production |
 
 ## Build & test

@@ -7,10 +7,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.Ordered;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.server.PathContainer;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
 import org.springframework.web.server.WebFilter;
 import org.springframework.web.server.WebFilterChain;
+import org.springframework.web.util.pattern.PathPattern;
+import org.springframework.web.util.pattern.PathPatternParser;
 import reactor.core.publisher.Mono;
 
 import java.time.Clock;
@@ -28,6 +31,10 @@ public class SignInRateLimitFilter implements WebFilter, Ordered {
 
     private static final Logger log = LoggerFactory.getLogger(SignInRateLimitFilter.class);
     static final int MAX_CALLERS = SlidingWindowLimiter.MAX_KEYS;
+    // Matched on the decoded path, like Spring Security and the routes do: /oauth2/%61uthorization/bored is the same call.
+    private static final PathPattern AUTHORIZATION = PathPatternParser.defaultInstance.parse("/oauth2/authorization/**");
+    private static final PathPattern CALLBACK = PathPatternParser.defaultInstance.parse("/login/oauth2/code/**");
+    private static final PathPattern LOGOUT = PathPatternParser.defaultInstance.parse("/logout");
 
     private final SlidingWindowLimiter limiter;
 
@@ -56,10 +63,10 @@ public class SignInRateLimitFilter implements WebFilter, Ordered {
     }
 
     static boolean isLimited(ServerWebExchange exchange) {
-        String path = exchange.getRequest().getPath().value();
-        return path.startsWith("/oauth2/authorization/")
-                || path.startsWith("/login/oauth2/code/")
-                || (HttpMethod.POST.equals(exchange.getRequest().getMethod()) && path.equals("/logout"));
+        PathContainer path = exchange.getRequest().getPath().pathWithinApplication();
+        return AUTHORIZATION.matches(path)
+                || CALLBACK.matches(path)
+                || (HttpMethod.POST.equals(exchange.getRequest().getMethod()) && LOGOUT.matches(path));
     }
 
     @Override

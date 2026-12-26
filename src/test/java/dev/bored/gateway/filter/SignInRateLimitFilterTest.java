@@ -1,6 +1,7 @@
 package dev.bored.gateway.filter;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.mock.web.server.MockServerWebExchange;
@@ -8,10 +9,13 @@ import org.springframework.web.server.ServerWebExchange;
 import org.springframework.web.server.WebFilterChain;
 import reactor.core.publisher.Mono;
 
+import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -70,6 +74,21 @@ class SignInRateLimitFilterTest {
     }
 
     @Test
+    void escapedSpellingsAreLimitedLikeThePlainPaths() {
+        for (var call : List.of(
+                Map.entry(HttpMethod.GET, "/oauth2/%61uthorization/bored"),
+                Map.entry(HttpMethod.GET, "/login/oauth2/%63ode/bored"),
+                Map.entry(HttpMethod.POST, "/%6cogout"))) {
+            SignInRateLimitFilter filter = new SignInRateLimitFilter(1, Clock.systemUTC());
+
+            assertThat(hitEscaped(filter, call.getKey(), call.getValue()).getResponse().getStatusCode())
+                    .as("first call to " + call.getValue()).isNull();
+            assertThat(hitEscaped(filter, call.getKey(), call.getValue()).getResponse().getStatusCode())
+                    .as("second call to " + call.getValue()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+        }
+    }
+
+    @Test
     void forgetsTheLeastRecentCallersInsteadOfGrowingForever() {
         SignInRateLimitFilter filter = new SignInRateLimitFilter(1, Clock.systemUTC());
         hit(filter, "/oauth2/authorization/bored", "first");
@@ -83,6 +102,14 @@ class SignInRateLimitFilterTest {
 
     private MockServerWebExchange hit(SignInRateLimitFilter filter, String path, String ip) {
         MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.get(path).header("X-Forwarded-For", ip));
+        filter.filter(exchange, chain).block();
+        return exchange;
+    }
+
+    // Built from a URI: the get(String) template form would encode the % again and test another path.
+    private MockServerWebExchange hitEscaped(SignInRateLimitFilter filter, HttpMethod method, String escapedPath) {
+        MockServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.method(method, URI.create(escapedPath)).header("X-Forwarded-For", "1.1.1.1"));
         filter.filter(exchange, chain).block();
         return exchange;
     }

@@ -201,6 +201,11 @@ management:
   endpoint:
     health:
       show-details: never
+  # Public and unthrottled, so it must not touch Redis: every call would spend an Upstash command (free tier: 500k a
+  # month). Public reads do not depend on the session store anyway; Cloud Run only checks the TCP port.
+  health:
+    redis:
+      enabled: false
 
 # ── Resilience4j Circuit Breaker ───────────────────────────────────
 resilience4j:
