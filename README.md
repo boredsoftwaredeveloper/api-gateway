@@ -65,7 +65,7 @@ gcloud scheduler jobs create http warm-all --location=us-central1 --schedule="*/
 | `BORED_WEB_CLIENT_SECRET` | `local-dev-secret` | Client secret (Secret Manager in production) |
 | `FRONTEND_URL` | `http://localhost:4200` | The only place the browser is redirected to after sign-in or logout |
 | `GATEWAY_BASE_URL` | `http://localhost:8080` | Public URL of this gateway; the redirect URI is `<this>/login/oauth2/code/bored` |
-| `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` / `REDIS_SSL_ENABLED` | unset | Shared web-session store; unset means in-memory sessions (local runs) |
+| `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` / `REDIS_SSL_ENABLED` | unset | Shared web-session store; unset means in-memory sessions (local runs). The public `/actuator/health` does not check it: anyone can call it, and each check would spend an Upstash command |
 | `SPRINGDOC_ENABLED` | `true` | Swagger UI and API docs; `false` in production |
 
 ## Build & test
