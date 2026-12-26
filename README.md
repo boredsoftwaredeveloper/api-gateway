@@ -9,6 +9,7 @@ Spring Cloud Gateway service — single entry point for all client traffic.
 - **Circuit Breaking:** Resilience4j per route with fallback responses
 - **Request Logging:** Method, path, status, latency on every request
 - **Error Handling:** Structured JSON error responses
+- **Warm-up:** one Cloud Scheduler job calls `GET /warmup`; the gateway then calls `/actuator/health` on every service, so none of them is cold when a visitor arrives
 
 ## Run locally
 ```bash
@@ -38,7 +39,17 @@ Public reads load no session and relay no token; every other proxied call relays
 | `GET /csrf` | `{headerName, parameterName, token}`; also sets the `__Host-XSRF-TOKEN` cookie. Send the token back on `POST`/`PUT`/`DELETE` |
 | `POST /logout` | Revokes the refresh token, ends the session and the auth-service session, then redirects to `FRONTEND_URL` |
 
-Anything a caller sends in `Authorization` / `X-Forwarded-Authorization` is dropped; only the session's token is relayed. The browser's `Cookie` header (the session id) is not forwarded to the services either. Writes also need an allowed `Origin`. Everything not listed (apart from `GET /api/**` other than `/api/v1/expenses/**`, health and info) is denied.
+Anything a caller sends in `Authorization` / `X-Forwarded-Authorization` is dropped; only the session's token is relayed. The browser's `Cookie` header (the session id) is not forwarded to the services either. Writes also need an allowed `Origin`. Everything not listed (apart from `GET /api/**` other than `/api/v1/expenses/**`, `GET /warmup`, health and info) is denied.
+
+## Warm-up
+One Cloud Scheduler job (`warm-all`, every 10 minutes) calls `GET /warmup`. The gateway then calls `GET <url>/actuator/health` on every service in `bored.warmup.targets` (`application.yml`, built from the same `PROFILE_SERVICE_URL`, `REGRET_STREAM_URL`, `LABS_SERVICE_URL` and `AUTH_ISSUER` variables as the routes), all at once, so a service that scaled to zero starts before a visitor needs it. A service on Cloud Run gets the gateway's Google ID token, plus an empty `X-Forwarded-Authorization` as on proxied calls. The gateway answers an empty `204` only after every service has answered or `bored.warmup.timeout` (45 s) has passed, because Cloud Run takes the CPU away once the response is sent. A service that is down or slow is logged and never stops the others. The endpoint is public and returns nothing.
+
+To keep a new service awake, add its base URL to `bored.warmup.targets`; the job does not change.
+
+```bash
+gcloud scheduler jobs create http warm-all --location=us-central1 --schedule="*/10 * * * *" \
+  --http-method=GET --uri=https://<gateway>.run.app/warmup --attempt-deadline=60s
+```
 
 ## Environment variables
 | Variable | Default | Description |

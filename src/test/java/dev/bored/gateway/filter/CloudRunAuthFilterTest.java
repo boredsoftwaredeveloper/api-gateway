@@ -209,6 +209,28 @@ class CloudRunAuthFilterTest {
     }
 
     @Test
+    void idTokenFor_returnsTheTokenOfTheServiceHost() {
+        CloudRunAuthFilter filter = new CloudRunAuthFilter(
+                audience -> Mono.just(new CloudRunAuthFilter.CachedToken(
+                        "token-for-" + audience, Instant.now().plus(Duration.ofMinutes(30)))),
+                true);
+
+        StepVerifier.create(filter.idTokenFor(URI.create(PROFILE + "/actuator/health")))
+                .expectNext("token-for-" + PROFILE)
+                .verifyComplete();
+    }
+
+    @Test
+    void idTokenFor_isEmptyWhenDisabledOrNotOnCloudRun() {
+        CloudRunAuthFilter.TokenFetcher mustNotBeCalled = audience -> {
+            throw new AssertionError("fetcher should not be called");
+        };
+
+        StepVerifier.create(new CloudRunAuthFilter(mustNotBeCalled, false).idTokenFor(PROFILE)).verifyComplete();
+        StepVerifier.create(new CloudRunAuthFilter(mustNotBeCalled, true).idTokenFor(LOCAL)).verifyComplete();
+    }
+
+    @Test
     void resolveEnabled_honorsExplicitOverride() {
         assertThat(CloudRunAuthFilter.resolveEnabled(Boolean.TRUE, null)).isTrue();
         assertThat(CloudRunAuthFilter.resolveEnabled(Boolean.FALSE, "some-service")).isFalse();

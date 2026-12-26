@@ -136,6 +136,15 @@ public class CloudRunAuthFilter implements GlobalFilter, Ordered {
         return scheme + "://" + host;
     }
 
+    /**
+     * The ID token for a call the gateway makes on its own account (not through a route), or empty when the filter is
+     * off or the service is not on Cloud Run.
+     */
+    public Mono<String> idTokenFor(URI service) {
+        String audience = enabled ? audienceFor(service) : null;
+        return audience == null ? Mono.empty() : fetchToken(audience);
+    }
+
     @Override
     public int getOrder() {
         // Run before Netty's routing filter so the mutated headers reach the
