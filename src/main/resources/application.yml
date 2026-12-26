@@ -46,6 +46,10 @@ spring:
           # ── Global defaults ──────────────────────────────────────────
           default-filters:
             - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials, RETAIN_FIRST
+            # The browser's Cookie header carries the session id, the only credential. The services are stateless and take
+            # the user from the relayed token (TokenRelay reads the gateway's own session, not this header), so the cookie
+            # is not forwarded to them.
+            - RemoveRequestHeader=Cookie
 
           # CORS comes from common-lib (bored.cors.*), shared by local controllers and proxied routes.
 

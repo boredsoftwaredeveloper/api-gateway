@@ -38,7 +38,7 @@ Public reads load no session and relay no token; every other proxied call relays
 | `GET /csrf` | `{headerName, parameterName, token}`; also sets the `__Host-XSRF-TOKEN` cookie. Send the token back on `POST`/`PUT`/`DELETE` |
 | `POST /logout` | Revokes the refresh token, ends the session and the auth-service session, then redirects to `FRONTEND_URL` |
 
-Anything a caller sends in `Authorization` / `X-Forwarded-Authorization` is dropped; only the session's token is relayed. Writes also need an allowed `Origin`. Everything not listed (apart from `GET /api/**` other than `/api/v1/expenses/**`, health and info) is denied.
+Anything a caller sends in `Authorization` / `X-Forwarded-Authorization` is dropped; only the session's token is relayed. The browser's `Cookie` header (the session id) is not forwarded to the services either. Writes also need an allowed `Origin`. Everything not listed (apart from `GET /api/**` other than `/api/v1/expenses/**`, health and info) is denied.
 
 ## Environment variables
 | Variable | Default | Description |
