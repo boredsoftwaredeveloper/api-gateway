@@ -4,6 +4,7 @@ import io.netty.util.NetUtil;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 
 import java.net.InetSocketAddress;
+import java.nio.ByteBuffer;
 import java.util.HexFormat;
 
 /**
@@ -37,6 +38,10 @@ public final class ClientIp {
     private static String keyOf(String address) {
         // Reads address literals only (no DNS lookup, whatever the string is); anything else comes back as sent.
         byte[] bytes = NetUtil.createByteArrayFromIpAddressString(address);
-        return bytes != null && bytes.length == 16 ? HexFormat.of().formatHex(bytes, 0, 8) + "::/64" : address;
+        if (bytes == null || bytes.length != 16) {
+            return address;
+        }
+        // An all-zero prefix (::1, ::ffff:203.0.113.9) is no network of its own: keying by it would put all such callers in one bucket.
+        return ByteBuffer.wrap(bytes).getLong() == 0 ? address : HexFormat.of().formatHex(bytes, 0, 8) + "::/64";
     }
 }

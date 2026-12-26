@@ -50,6 +50,13 @@ class ClientIpTest {
         assertThat(ClientIp.resolve(forwardedFor("not-an-ip:80"))).isEqualTo("not-an-ip:80");
     }
 
+    @Test
+    void addressesWithAnAllZeroPrefixAreNotFoldedIntoOneKey() {
+        for (String address : new String[] {"::1", "::ffff:203.0.113.9", "::ffff:198.51.100.7"}) {
+            assertThat(ClientIp.resolve(forwardedFor(address))).isEqualTo(address);
+        }
+    }
+
     private static MockServerHttpRequest forwardedFor(String address) {
         return MockServerHttpRequest.get("/").header("X-Forwarded-For", address).build();
     }
