@@ -101,6 +101,33 @@ spring:
                     name: regretCircuitBreaker
                     fallbackUri: forward:/fallback/regret
 
+            # Labs Service routes (Hisab Barabar). Everything is private to the signed-in owner, reads included, except the
+            # two anonymous calculators (POST /api/v1/expenses/guest/**; SecurityConfig draws the same line). Routes match in
+            # declaration order, so the guest route comes first: it has no TokenRelay, so a guest call never carries a
+            # token, even when a session exists.
+            - id: labs-service-guest
+              uri: ${LABS_SERVICE_URL:http://localhost:8084}
+              predicates:
+                - Path=/api/v1/expenses/guest/**
+                - Method=POST
+              filters:
+                - name: CircuitBreaker
+                  args:
+                    name: labsCircuitBreaker
+                    fallbackUri: forward:/fallback/labs
+
+            - id: labs-service
+              uri: ${LABS_SERVICE_URL:http://localhost:8084}
+              predicates:
+                - Path=/api/v1/expenses/**
+                - Method=GET,POST,PUT,DELETE
+              filters:
+                - TokenRelay=bored
+                - name: CircuitBreaker
+                  args:
+                    name: labsCircuitBreaker
+                    fallbackUri: forward:/fallback/labs
+
             # ── OpenAPI doc routes (for Swagger UI aggregation) ──────
             - id: profile-service-api-docs
               uri: ${PROFILE_SERVICE_URL:http://localhost:8081}
@@ -144,6 +171,10 @@ bored:
     csrf-cookie-name: __Host-XSRF-TOKEN
     rate-limit:
       per-minute: 20
+    # The anonymous calculators of Hisab Barabar: per caller address, and in total for one gateway instance.
+    guest-rate-limit:
+      per-minute: ${GUEST_RATE_LIMIT_PER_MINUTE:120}
+      global-per-minute: ${GUEST_RATE_LIMIT_GLOBAL_PER_MINUTE:600}
 
 # ── Actuator ───────────────────────────────────────────────────────
 # Only expose health + info publicly. The `gateway` endpoint leaks the
@@ -174,10 +205,17 @@ resilience4j:
         base-config: default
       regretCircuitBreaker:
         base-config: default
+      labsCircuitBreaker:
+        base-config: default
   timelimiter:
     configs:
       default:
         timeout-duration: 30s
+    instances:
+      # Labs starts in about 23 s from cold and Cloud Run ends a request after 60 s, so the first call after idle needs
+      # more than the default 30 s.
+      labsCircuitBreaker:
+        timeout-duration: 50s
 
 # ── Logging ────────────────────────────────────────────────────────
 # LOG_FORMAT env var flips structured JSON on in Cloud Run (common-lib's CloudLoggingStructuredLogFormatter).

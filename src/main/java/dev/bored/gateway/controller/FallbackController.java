@@ -4,7 +4,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.cloud.gateway.support.ServerWebExchangeUtils;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ServerWebExchange;
@@ -13,11 +12,21 @@ import reactor.core.publisher.Mono;
 import java.time.Instant;
 import java.util.Map;
 
+import static org.springframework.web.bind.annotation.RequestMethod.DELETE;
+import static org.springframework.web.bind.annotation.RequestMethod.GET;
+import static org.springframework.web.bind.annotation.RequestMethod.PATCH;
+import static org.springframework.web.bind.annotation.RequestMethod.POST;
+import static org.springframework.web.bind.annotation.RequestMethod.PUT;
+
 /**
  * Fallback controller invoked when a circuit breaker trips.
  * <p>
  * Returns a structured JSON error response so the client receives
  * a meaningful message instead of a raw connection timeout.
+ * </p>
+ * <p>
+ * Every method a route can carry is mapped explicitly: a tripped breaker forwards the request with its
+ * original method, so a write would otherwise be answered with 405 (HEAD is answered by the GET mapping).
  * </p>
  *
  * @author Bored Software Developer
@@ -35,7 +44,7 @@ public class FallbackController {
      * @param exchange the current server web exchange
      * @return a 503 JSON response indicating the profile service is unavailable
      */
-    @GetMapping("/profile")
+    @RequestMapping(path = "/profile", method = {GET, POST, PUT, PATCH, DELETE})
     public Mono<Map<String, Object>> profileFallback(ServerWebExchange exchange) {
         return buildFallbackResponse("Profile Service is currently unavailable. Please try again later.", exchange);
     }
@@ -46,9 +55,20 @@ public class FallbackController {
      * @param exchange the current server web exchange
      * @return a 503 JSON response indicating the regret stream service is unavailable
      */
-    @GetMapping("/regret")
+    @RequestMapping(path = "/regret", method = {GET, POST, PUT, PATCH, DELETE})
     public Mono<Map<String, Object>> regretFallback(ServerWebExchange exchange) {
         return buildFallbackResponse("Regret Stream Service is currently unavailable. Please try again later.", exchange);
+    }
+
+    /**
+     * Fallback for the Labs Service circuit breaker.
+     *
+     * @param exchange the current server web exchange
+     * @return a 503 JSON response indicating the labs service is unavailable
+     */
+    @RequestMapping(path = "/labs", method = {GET, POST, PUT, PATCH, DELETE})
+    public Mono<Map<String, Object>> labsFallback(ServerWebExchange exchange) {
+        return buildFallbackResponse("Labs Service is currently unavailable. Please try again later.", exchange);
     }
 
     private Mono<Map<String, Object>> buildFallbackResponse(String message, ServerWebExchange exchange) {

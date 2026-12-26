@@ -23,7 +23,7 @@ class OriginCheckFilterTest {
     };
     private final OriginCheckFilter filter = new OriginCheckFilter(new BffProperties(
             "https://auth.example", "bored-web", "secret", APP + "/some/path", "https://api.example",
-            "__Host-XSRF-TOKEN", new BffProperties.RateLimit(20)));
+            "__Host-XSRF-TOKEN", new BffProperties.RateLimit(20), new BffProperties.GuestRateLimit(120, 600)));
 
     @Test
     void readRequestsAreNeverChecked() {
