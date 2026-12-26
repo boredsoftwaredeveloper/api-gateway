@@ -19,7 +19,7 @@ import reactor.core.publisher.Mono;
 @Component
 public class StripInboundTokensFilter implements WebFilter, Ordered {
 
-    static final String FORWARDED_AUTHORIZATION = "X-Forwarded-Authorization";
+    public static final String FORWARDED_AUTHORIZATION = "X-Forwarded-Authorization";
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {

@@ -179,6 +179,15 @@ bored:
     guest-rate-limit:
       per-minute: ${GUEST_RATE_LIMIT_PER_MINUTE:120}
       global-per-minute: ${GUEST_RATE_LIMIT_GLOBAL_PER_MINUTE:600}
+  # The services the warm-up job keeps awake: GET /warmup calls <url>/actuator/health on each (WarmupController).
+  # To warm a new service, add its base URL here.
+  warmup:
+    timeout: 45s
+    targets:
+      - ${PROFILE_SERVICE_URL:http://localhost:8081}
+      - ${REGRET_STREAM_URL:http://localhost:8082}
+      - ${LABS_SERVICE_URL:http://localhost:8084}
+      - ${AUTH_ISSUER:http://localhost:9000}
 
 # ── Actuator ───────────────────────────────────────────────────────
 # Only expose health + info publicly. The `gateway` endpoint leaks the

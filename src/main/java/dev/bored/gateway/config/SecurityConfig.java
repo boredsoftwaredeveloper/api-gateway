@@ -87,6 +87,8 @@ public class SecurityConfig {
                         .pathMatchers(HttpMethod.GET, "/api/**").permitAll()
                         .pathMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
                         .pathMatchers("/fallback/**", "/csrf").permitAll()
+                        // Called by the Cloud Scheduler job (WarmupController); it sends nothing back.
+                        .pathMatchers(HttpMethod.GET, "/warmup").permitAll()
                         .pathMatchers("/oauth2/authorization/**", "/login/oauth2/code/**").permitAll()
                         // Nobody signed in is an answer (204 from SessionController), not an error.
                         .pathMatchers(HttpMethod.GET, "/session").permitAll()

@@ -130,6 +130,12 @@ class BffSecurityTest {
     }
 
     @Test
+    void anyoneMayCallTheWarmupEndpointButOnlyWithGet() {
+        client.get().uri("/warmup").exchange().expectStatus().isNoContent().expectBody().isEmpty();
+        client.mutateWith(csrf()).post().uri("/warmup").exchange().expectStatus().isUnauthorized();
+    }
+
+    @Test
     void anythingNotListedIsDenied() {
         client.get().uri("/v3/api-docs").exchange().expectStatus().isUnauthorized();
         client.get().uri("/actuator/env").exchange().expectStatus().isUnauthorized();
