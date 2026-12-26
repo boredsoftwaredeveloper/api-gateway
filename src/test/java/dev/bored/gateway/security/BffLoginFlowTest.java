@@ -116,6 +116,8 @@ class BffLoginFlowTest {
     @DynamicPropertySource
     static void wire(DynamicPropertyRegistry registry) {
         registry.add("bored.bff.issuer", BffLoginFlowTest::issuer);
+        // As in production: the browser's Cookie header (the session id) is not forwarded to the services.
+        registry.add("spring.cloud.gateway.server.webflux.default-filters[0]", () -> "RemoveRequestHeader=Cookie");
         registry.add("spring.cloud.gateway.server.webflux.routes[0].id", () -> "profile-service");
         registry.add("spring.cloud.gateway.server.webflux.routes[0].predicates[0]", () -> "Path=/api/v1/profiles/**");
         registry.add("spring.cloud.gateway.server.webflux.routes[0].uri", () -> PROFILE_SERVICE.url("/").toString());
@@ -206,6 +208,9 @@ class BffLoginFlowTest {
         assertThat(SERVICE_REQUESTS).extracting(r -> r.getHeader(HttpHeaders.AUTHORIZATION))
                 .containsExactly(null, "Bearer access-2", "Bearer access-2");
         assertThat(SERVICE_REQUESTS).extracting(r -> r.getHeader("X-Forwarded-Authorization")).containsOnlyNulls();
+        // The session id travels in the Cookie header of every one of these calls; no service gets it, yet the token above
+        // was still relayed from the session.
+        assertThat(SERVICE_REQUESTS).extracting(r -> r.getHeader(HttpHeaders.COOKIE)).containsOnlyNulls();
         assertThat(AUTH_REQUESTS).filteredOn(seen -> seen.body().contains("grant_type=refresh_token"))
                 .singleElement().satisfies(seen -> assertThat(seen.body()).contains("refresh_token=refresh-1"));
 

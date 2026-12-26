@@ -176,6 +176,20 @@ class LabsRoutesTest {
     }
 
     @Test
+    void theBrowsersCookieNeverReachesLabsButTheOwnersTokenStillDoes() {
+        // The Cookie header carries the session id, the browser's only credential. Labs is stateless and takes the owner
+        // from the relayed token.
+        String cookies = "__Host-SESSION=session-id; __Host-XSRF-TOKEN=csrf-id";
+        signedIn().get().uri("/api/v1/expenses/overview").header(HttpHeaders.COOKIE, cookies).exchange().expectStatus().isOk();
+        anonymous().post().uri(COMPUTE).header(HttpHeaders.COOKIE, cookies).header(HttpHeaders.ORIGIN, ORIGIN)
+                .header("X-Forwarded-For", nextAddress()).contentType(MediaType.APPLICATION_JSON).bodyValue(BODY)
+                .exchange().expectStatus().isOk();
+
+        assertThat(LABS_REQUESTS).hasSize(2).allSatisfy(seen -> assertThat(seen.getHeader(HttpHeaders.COOKIE)).isNull());
+        assertThat(LABS_REQUESTS.get(0).getHeader(HttpHeaders.AUTHORIZATION)).isEqualTo("Bearer " + OWNER_TOKEN);
+    }
+
+    @Test
     void guestPostsNeedTheCsrfTokenAndTheAppOrigin() {
         send(client, "POST", COMPUTE, nextAddress()).expectStatus().isForbidden();
         client.mutateWith(csrf()).post().uri(COMPUTE)
